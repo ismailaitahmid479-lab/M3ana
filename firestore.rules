@@ -1,0 +1,694 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Global Hardened Helpers ----------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'aitahmidismail3@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+    function isValidDateStr(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+    function isValidTimeStr(val) {
+      return val is string && val.size() == 5 && val.matches('^\\d{2}:\\d{2}$');
+    }
+    function isValidStringArray(arr, maxSize) {
+      return arr is list && arr.size() <= maxSize && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 40));
+    }
+
+    // ---------- Startup Connection Check ----------
+    match /test/connection {
+      allow get: if true;
+      allow write: if false;
+    }
+
+    // ---------- Admins Lookup ----------
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+        'uid', 'displayName', 'role', 'city', 'language',
+        'driverVerified', 'driverVerificationStatus', 'ratingAvg', 'ratingCount',
+        'suspended', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'uid', 'displayName', 'photoURL', 'role', 'city', 'language',
+        'driverVerified', 'driverVerificationStatus', 'ratingAvg', 'ratingCount',
+        'vehicleModel', 'vehicleColor', 'vehicleYear', 'bio',
+        'suspended', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.uid)
+      && isValidString(data.displayName, 2, 80)
+      && isOptionalString(data, 'photoURL', 400)
+      && data.role in ['passenger', 'driver', 'admin']
+      && isValidString(data.city, 0, 60)
+      && data.language in ['fr', 'ar', 'darija']
+      && data.driverVerified is bool
+      && data.driverVerificationStatus in ['none', 'pending', 'needs_documents', 'approved', 'rejected']
+      && data.ratingAvg is number && data.ratingAvg >= 0 && data.ratingAvg <= 5
+      && data.ratingCount is number && data.ratingCount >= 0 && data.ratingCount <= 100000
+      && isOptionalString(data, 'vehicleModel', 80)
+      && isOptionalString(data, 'vehicleColor', 40)
+      && (!('vehicleYear' in data) || (data.vehicleYear is number && data.vehicleYear >= 1985 && data.vehicleYear <= 2030))
+      && isOptionalString(data, 'bio', 300)
+      && data.suspended is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+      && data.keys().hasOnly([
+        'uid', 'email', 'phone', 'phoneVerified', 'phoneVerifiedAt',
+        'cinNumber', 'licenseNumber', 'vehiclePlate', 'address', 'updatedAt'
+      ])
+      && isValidId(data.uid)
+      && isValidString(data.email, 3, 160)
+      && isOptionalString(data, 'phone', 30)
+      && (!('phoneVerified' in data) || data.phoneVerified is bool)
+      && (!('phoneVerifiedAt' in data) || data.phoneVerifiedAt is timestamp)
+      && isOptionalString(data, 'cinNumber', 30)
+      && isOptionalString(data, 'licenseNumber', 40)
+      && isOptionalString(data, 'vehiclePlate', 30)
+      && isOptionalString(data, 'address', 160)
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidRide(data) {
+      return data.keys().hasAll([
+        'driverId', 'driverName', 'driverVerified', 'driverRating',
+        'type', 'originCity', 'originDistrict', 'originLat', 'originLng',
+        'destinationCity', 'destinationDistrict', 'destinationLat', 'destinationLng',
+        'distanceKm', 'estimatedMinutes', 'departureDate', 'departureTime',
+        'isRecurring', 'recurringDays', 'seatsTotal', 'seatsAvailable',
+        'pricePerSeat', 'commissionRate', 'vehicleModel', 'vehicleColor',
+        'rules', 'notes', 'status', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'driverId', 'driverName', 'driverPhoto', 'driverVerified', 'driverRating',
+        'type', 'originCity', 'originDistrict', 'originLat', 'originLng',
+        'destinationCity', 'destinationDistrict', 'destinationLat', 'destinationLng',
+        'distanceKm', 'estimatedMinutes', 'departureDate', 'departureTime',
+        'isRecurring', 'recurringDays', 'seatsTotal', 'seatsAvailable',
+        'pricePerSeat', 'commissionRate', 'vehicleModel', 'vehicleColor',
+        'rules', 'notes', 'status', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.driverId)
+      && isValidString(data.driverName, 2, 80)
+      && isOptionalString(data, 'driverPhoto', 400)
+      && data.driverVerified is bool
+      && data.driverRating is number && data.driverRating >= 0 && data.driverRating <= 5
+      && data.type in ['intercity', 'daily']
+      && isValidString(data.originCity, 2, 60)
+      && isValidString(data.originDistrict, 0, 80)
+      && data.originLat is number && data.originLat >= 20 && data.originLat <= 37
+      && data.originLng is number && data.originLng >= -18 && data.originLng <= 0
+      && isValidString(data.destinationCity, 2, 60)
+      && isValidString(data.destinationDistrict, 0, 80)
+      && data.destinationLat is number && data.destinationLat >= 20 && data.destinationLat <= 37
+      && data.destinationLng is number && data.destinationLng >= -18 && data.destinationLng <= 0
+      && data.distanceKm is number && data.distanceKm >= 1 && data.distanceKm <= 2500
+      && data.estimatedMinutes is number && data.estimatedMinutes >= 5 && data.estimatedMinutes <= 3000
+      && isValidDateStr(data.departureDate)
+      && isValidTimeStr(data.departureTime)
+      && data.isRecurring is bool
+      && isValidStringArray(data.recurringDays, 7)
+      && data.seatsTotal is number && data.seatsTotal >= 1 && data.seatsTotal <= 4
+      && data.seatsAvailable is number && data.seatsAvailable >= 0 && data.seatsAvailable <= data.seatsTotal
+      && data.pricePerSeat is number && data.pricePerSeat >= 5 && data.pricePerSeat <= 400
+      && data.commissionRate == 0.1
+      && isValidString(data.vehicleModel, 1, 80)
+      && isValidString(data.vehicleColor, 0, 40)
+      && isValidStringArray(data.rules, 8)
+      && isValidString(data.notes, 0, 400)
+      && data.status in ['active', 'full', 'completed', 'cancelled']
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+        'rideId', 'driverId', 'driverName', 'passengerId', 'passengerName',
+        'routeLabel', 'departureDate', 'departureTime', 'seats', 'pricePerSeat',
+        'totalAmount', 'commissionAmount', 'driverNetAmount', 'paymentMode',
+        'paymentStatus', 'status', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'rideId', 'driverId', 'driverName', 'passengerId', 'passengerName',
+        'routeLabel', 'departureDate', 'departureTime', 'seats', 'pricePerSeat',
+        'totalAmount', 'commissionAmount', 'driverNetAmount', 'paymentMode',
+        'paymentStatus', 'status', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.rideId)
+      && isValidId(data.driverId)
+      && isValidString(data.driverName, 2, 80)
+      && isValidId(data.passengerId)
+      && isValidString(data.passengerName, 2, 80)
+      && isValidString(data.routeLabel, 3, 160)
+      && isValidDateStr(data.departureDate)
+      && isValidTimeStr(data.departureTime)
+      && data.seats is number && data.seats >= 1 && data.seats <= 4
+      && data.pricePerSeat is number && data.pricePerSeat >= 5 && data.pricePerSeat <= 400
+      && data.totalAmount is number && data.totalAmount == data.seats * data.pricePerSeat
+      && data.commissionAmount is number && data.commissionAmount >= 0
+      && data.driverNetAmount is number && data.driverNetAmount >= 0
+      && data.commissionAmount + data.driverNetAmount == data.totalAmount
+      && (data.commissionAmount * 10 - data.totalAmount) <= 5
+      && (data.totalAmount - data.commissionAmount * 10) <= 5
+      && data.paymentMode == 'demo'
+      && data.paymentStatus in ['demo_paid', 'demo_refunded']
+      && data.status in ['confirmed', 'cancelled', 'completed']
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll([
+        'rideId', 'bookingId', 'driverId', 'passengerId', 'passengerName',
+        'rating', 'comment', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'rideId', 'bookingId', 'driverId', 'passengerId', 'passengerName',
+        'rating', 'comment', 'createdAt'
+      ])
+      && isValidId(data.rideId)
+      && isValidId(data.bookingId)
+      && isValidId(data.driverId)
+      && isValidId(data.passengerId)
+      && isValidString(data.passengerName, 2, 80)
+      && data.rating is number && data.rating >= 1 && data.rating <= 5
+      && isValidString(data.comment, 0, 400)
+      && data.createdAt is timestamp;
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll([
+        'bookingId', 'rideId', 'senderId', 'senderName', 'recipientId', 'text', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'bookingId', 'rideId', 'senderId', 'senderName', 'recipientId', 'text', 'createdAt'
+      ])
+      && isValidId(data.bookingId)
+      && isValidId(data.rideId)
+      && isValidId(data.senderId)
+      && isValidString(data.senderName, 2, 80)
+      && isValidId(data.recipientId)
+      && isValidString(data.text, 1, 500)
+      && data.createdAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll([
+        'reporterId', 'reporterName', 'targetType', 'targetId',
+        'reason', 'details', 'status', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'reporterId', 'reporterName', 'targetType', 'targetId',
+        'reason', 'details', 'status', 'adminNote', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.reporterId)
+      && isValidString(data.reporterName, 2, 80)
+      && data.targetType in ['ride', 'user', 'booking']
+      && isValidId(data.targetId)
+      && isValidString(data.reason, 3, 120)
+      && isValidString(data.details, 0, 600)
+      && data.status in ['open', 'reviewing', 'resolved', 'dismissed']
+      && isOptionalString(data, 'adminNote', 400)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidLedgerEntry(data) {
+      return data.keys().hasAll([
+        'bookingId', 'rideId', 'driverId', 'passengerId', 'routeLabel',
+        'grossAmount', 'commissionAmount', 'driverNetAmount',
+        'paymentMode', 'status', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'bookingId', 'rideId', 'driverId', 'passengerId', 'routeLabel',
+        'grossAmount', 'commissionAmount', 'driverNetAmount',
+        'paymentMode', 'status', 'createdAt'
+      ])
+      && isValidId(data.bookingId)
+      && isValidId(data.rideId)
+      && isValidId(data.driverId)
+      && isValidId(data.passengerId)
+      && isValidString(data.routeLabel, 3, 160)
+      && data.grossAmount is number && data.grossAmount >= 5
+      && data.commissionAmount is number && data.commissionAmount >= 0
+      && data.driverNetAmount is number && data.driverNetAmount >= 0
+      && data.commissionAmount + data.driverNetAmount == data.grossAmount
+      && data.paymentMode == 'demo'
+      && data.status in ['recorded', 'reversed']
+      && data.createdAt is timestamp;
+    }
+
+    function isValidVerificationRequest(data) {
+      return data.keys().hasAll([
+        'driverId', 'driverName', 'city', 'vehicleModel', 'vehicleYear',
+        'vehiclePlateMasked', 'cinLast4', 'licenseLast4', 'status', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'driverId', 'driverName', 'city', 'phoneMasked', 'phoneVerified',
+        'vehicleModel', 'vehicleColor', 'vehicleYear', 'vehiclePlateMasked',
+        'cinLast4', 'licenseLast4', 'uploadedDocs', 'requestedDocs',
+        'legalAccepted', 'note', 'status', 'adminNote', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.driverId)
+      && isValidString(data.driverName, 2, 80)
+      && isValidString(data.city, 2, 60)
+      && isOptionalString(data, 'phoneMasked', 30)
+      && (!('phoneVerified' in data) || data.phoneVerified is bool)
+      && isValidString(data.vehicleModel, 2, 80)
+      && isOptionalString(data, 'vehicleColor', 40)
+      && data.vehicleYear is number && data.vehicleYear >= 1985 && data.vehicleYear <= 2030
+      && isValidString(data.vehiclePlateMasked, 2, 30)
+      && isValidString(data.cinLast4, 1, 6)
+      && isValidString(data.licenseLast4, 1, 6)
+      && (!('uploadedDocs' in data) || isValidStringArray(data.uploadedDocs, 6))
+      && (!('requestedDocs' in data) || isValidStringArray(data.requestedDocs, 6))
+      && (!('legalAccepted' in data) || data.legalAccepted is bool)
+      && isOptionalString(data, 'note', 300)
+      && data.status in ['pending', 'needs_documents', 'approved', 'rejected']
+      && isOptionalString(data, 'adminNote', 300)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidDriverDocument(data) {
+      return data.keys().hasAll([
+        'docType', 'driverId', 'fileName', 'mimeType', 'dataUrl', 'sizeBytes', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'docType', 'driverId', 'fileName', 'mimeType', 'dataUrl', 'sizeBytes', 'updatedAt'
+      ])
+      && data.docType in ['profile_photo', 'license', 'carte_grise', 'insurance', 'extra_doc']
+      && isValidId(data.driverId)
+      && isValidString(data.fileName, 1, 120)
+      && data.mimeType in ['image/jpeg', 'image/png', 'image/webp']
+      && data.dataUrl is string
+      && data.dataUrl.size() >= 30
+      && data.dataUrl.size() <= 320000
+      && data.dataUrl.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$')
+      && data.sizeBytes is number && data.sizeBytes >= 10 && data.sizeBytes <= 350000
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidPricingConfig(data) {
+      return data.keys().hasAll([
+        'intercityRatePerKm', 'dailyRatePerKm', 'minFareDh',
+        'maxPricePerSeatDh', 'maxSeatsPerRide', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'intercityRatePerKm', 'dailyRatePerKm', 'minFareDh',
+        'maxPricePerSeatDh', 'maxSeatsPerRide', 'updatedBy', 'updatedAt'
+      ])
+      && data.intercityRatePerKm is number && data.intercityRatePerKm >= 0.2 && data.intercityRatePerKm <= 0.9
+      && data.dailyRatePerKm is number && data.dailyRatePerKm >= 0.3 && data.dailyRatePerKm <= 1.5
+      && data.minFareDh is number && data.minFareDh >= 5 && data.minFareDh <= 25
+      && data.maxPricePerSeatDh is number && data.maxPricePerSeatDh >= 40 && data.maxPricePerSeatDh <= 400
+      && data.maxSeatsPerRide is number && data.maxSeatsPerRide >= 1 && data.maxSeatsPerRide <= 4
+      && isOptionalString(data, 'updatedBy', 128)
+      && data.updatedAt is timestamp;
+    }
+
+    // ---------- Users (Public Non-PII) ----------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isSignedIn() || existing().role == 'driver');
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+
+      allow create: if isVerified() && isValidId(userId) && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().role in ['passenger', 'driver']
+        && incoming().driverVerified == false
+        && incoming().driverVerificationStatus == 'none'
+        && incoming().ratingAvg == 0
+        && incoming().ratingCount == 0
+        && incoming().suspended == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified() && isValidId(userId) && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isOwner(userId)
+            && existing().suspended == false
+            && incoming().role in ['passenger', 'driver']
+            && incoming().driverVerified == existing().driverVerified
+            && incoming().suspended == existing().suspended
+            && incoming().ratingAvg == existing().ratingAvg
+            && incoming().ratingCount == existing().ratingCount
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'photoURL', 'role', 'city', 'language',
+              'vehicleModel', 'vehicleColor', 'vehicleYear', 'bio',
+              'driverVerificationStatus', 'updatedAt'
+            ])
+            && (
+              incoming().driverVerificationStatus == existing().driverVerificationStatus
+              || incoming().driverVerificationStatus == 'pending'
+            )
+          )
+        );
+
+      allow delete: if isAdmin();
+
+      // PII Split Collection (strictly owner or admin)
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isVerified() && isValidId(userId) && isValidId(docId)
+          && isOwner(userId) && isValidUserPrivate(incoming())
+          && incoming().uid == request.auth.uid
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(userId) && isValidId(docId)
+          && isValidUserPrivate(incoming())
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && (isOwner(userId) || isAdmin());
+        allow delete: if isAdmin();
+      }
+    }
+
+    // ---------- Rides ----------
+    match /rides/{rideId} {
+      allow get: if isValidId(rideId) && (
+        existing().status == 'active'
+        || (isSignedIn() && (existing().driverId == request.auth.uid || isAdmin()))
+      );
+      allow list: if resource.data.status == 'active'
+        || (isSignedIn() && (resource.data.driverId == request.auth.uid || isAdmin()));
+
+      allow create: if isVerified() && isValidId(rideId) && isValidRide(incoming())
+        && incoming().driverId == request.auth.uid
+        && incoming().seatsAvailable == incoming().seatsTotal
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().type == 'daily' && incoming().pricePerSeat <= incoming().distanceKm * 1.5 + 15)
+          || (incoming().type == 'intercity' && incoming().distanceKm <= 25 && incoming().pricePerSeat <= incoming().distanceKm * 1.5 + 15)
+          || (incoming().type == 'intercity' && incoming().distanceKm > 25 && incoming().pricePerSeat <= incoming().distanceKm * 0.9 + 15)
+        )
+        && (
+          isAdmin()
+          || (
+            exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.suspended == false
+            && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.driverVerified == true
+            && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.driverVerificationStatus == 'approved'
+            && incoming().driverVerified == true
+          )
+        );
+
+      allow update: if isVerified() && isValidId(rideId) && isValidRide(incoming())
+        && incoming().driverId == existing().driverId
+        && incoming().createdAt == existing().createdAt
+        && incoming().pricePerSeat == existing().pricePerSeat
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().status in ['active', 'full']
+            && existing().driverId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'departureDate', 'departureTime', 'seatsAvailable',
+              'notes', 'rules', 'vehicleModel', 'vehicleColor', 'status', 'updatedAt'
+            ])
+          )
+          || (
+            existing().status in ['active', 'full']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['seatsAvailable', 'status', 'updatedAt'])
+            && incoming().seatsAvailable >= 0
+            && incoming().seatsAvailable <= existing().seatsTotal
+            && (
+              (incoming().seatsAvailable == 0 && incoming().status == 'full')
+              || (incoming().seatsAvailable > 0 && incoming().status == 'active')
+            )
+          )
+        );
+
+      allow delete: if isAdmin() || (isVerified() && existing().driverId == request.auth.uid);
+    }
+
+    // ---------- Bookings ----------
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && isSignedIn() && (
+        existing().passengerId == request.auth.uid
+        || existing().driverId == request.auth.uid
+        || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.passengerId == request.auth.uid
+        || resource.data.driverId == request.auth.uid
+        || isAdmin()
+      );
+
+      allow create: if isVerified() && isValidId(bookingId) && isValidBooking(incoming())
+        && incoming().passengerId == request.auth.uid
+        && incoming().passengerId != incoming().driverId
+        && incoming().status == 'confirmed'
+        && incoming().paymentStatus == 'demo_paid'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/rides/$(incoming().rideId))
+        && get(/databases/$(database)/documents/rides/$(incoming().rideId)).data.driverId == incoming().driverId
+        && get(/databases/$(database)/documents/rides/$(incoming().rideId)).data.pricePerSeat == incoming().pricePerSeat;
+
+      allow update: if isVerified() && isValidId(bookingId) && isValidBooking(incoming())
+        && incoming().rideId == existing().rideId
+        && incoming().driverId == existing().driverId
+        && incoming().passengerId == existing().passengerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().totalAmount == existing().totalAmount
+        && incoming().commissionAmount == existing().commissionAmount
+        && incoming().driverNetAmount == existing().driverNetAmount
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().status == 'confirmed'
+            && (
+              (
+                existing().passengerId == request.auth.uid
+                && incoming().status == 'cancelled'
+                && incoming().paymentStatus == 'demo_refunded'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'updatedAt'])
+              )
+              || (
+                existing().driverId == request.auth.uid
+                && incoming().status in ['completed', 'cancelled']
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'updatedAt'])
+              )
+            )
+          )
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Reviews ----------
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId);
+      allow list: if resource.data.rating >= 1 && resource.data.rating <= 5;
+      allow create: if isVerified() && isValidId(reviewId) && isValidReview(incoming())
+        && incoming().passengerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/bookings/$(incoming().bookingId))
+        && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.passengerId == request.auth.uid
+        && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.driverId == incoming().driverId
+        && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.rideId == incoming().rideId;
+      allow update, delete: if isAdmin();
+    }
+
+    // ---------- Private Messages ----------
+    match /messages/{messageId} {
+      allow get: if isValidId(messageId) && isSignedIn() && (
+        existing().senderId == request.auth.uid
+        || existing().recipientId == request.auth.uid
+        || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.senderId == request.auth.uid
+        || resource.data.recipientId == request.auth.uid
+        || isAdmin()
+      );
+      allow create: if isVerified() && isValidId(messageId) && isValidMessage(incoming())
+        && incoming().senderId == request.auth.uid
+        && incoming().senderId != incoming().recipientId
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/bookings/$(incoming().bookingId))
+        && (
+          (
+            get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.passengerId == request.auth.uid
+            && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.driverId == incoming().recipientId
+          )
+          || (
+            get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.driverId == request.auth.uid
+            && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.passengerId == incoming().recipientId
+          )
+        );
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Reports & Claims ----------
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (
+        existing().reporterId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.reporterId == request.auth.uid || isAdmin()
+      );
+      allow create: if isVerified() && isValidId(reportId) && isValidReport(incoming())
+        && incoming().reporterId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(reportId) && isValidReport(incoming())
+        && incoming().reporterId == existing().reporterId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Commission Ledger (Driver & Admin Read Only) ----------
+    match /ledger/{entryId} {
+      allow get: if isValidId(entryId) && isSignedIn() && (
+        existing().driverId == request.auth.uid
+        || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.driverId == request.auth.uid
+        || isAdmin()
+      );
+      allow create: if isVerified() && isValidId(entryId) && isValidLedgerEntry(incoming())
+        && incoming().passengerId == request.auth.uid
+        && incoming().status == 'recorded'
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/bookings/$(incoming().bookingId))
+        && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.driverId == incoming().driverId
+        && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.totalAmount == incoming().grossAmount;
+      allow update: if isVerified() && isValidId(entryId) && isValidLedgerEntry(incoming())
+        && incoming().bookingId == existing().bookingId
+        && incoming().driverId == existing().driverId
+        && incoming().passengerId == existing().passengerId
+        && incoming().grossAmount == existing().grossAmount
+        && incoming().commissionAmount == existing().commissionAmount
+        && incoming().driverNetAmount == existing().driverNetAmount
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin()
+          || (
+            existing().status == 'recorded'
+            && (existing().passengerId == request.auth.uid || existing().driverId == request.auth.uid)
+            && incoming().status == 'reversed'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+          )
+        );
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Driver Verification Requests ----------
+    match /verificationRequests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (
+        existing().driverId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.driverId == request.auth.uid || isAdmin()
+      );
+      allow create: if isVerified() && isValidId(requestId) && isValidVerificationRequest(incoming())
+        && incoming().driverId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().legalAccepted == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(requestId) && isValidVerificationRequest(incoming())
+        && incoming().driverId == existing().driverId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().status in ['approved', 'rejected', 'needs_documents', 'pending']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'requestedDocs', 'updatedAt'])
+          )
+          || (
+            existing().driverId == request.auth.uid
+            && existing().status in ['needs_documents', 'rejected']
+            && incoming().status == 'pending'
+            && incoming().legalAccepted == true
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'driverName', 'city', 'phoneMasked', 'phoneVerified',
+              'vehicleModel', 'vehicleColor', 'vehicleYear', 'vehiclePlateMasked',
+              'cinLast4', 'licenseLast4', 'uploadedDocs', 'legalAccepted',
+              'note', 'status', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Private Driver Verification Documents (Owner & Admin Only) ----------
+    match /driverDocuments/{driverId}/files/{docType} {
+      allow get: if isValidId(driverId) && isValidId(docType) && isSignedIn() && (
+        isOwner(driverId) || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        isOwner(driverId) || isAdmin()
+      );
+      allow create, update: if isVerified() && isValidId(driverId) && isValidId(docType)
+        && isOwner(driverId)
+        && isValidDriverDocument(incoming())
+        && incoming().driverId == request.auth.uid
+        && incoming().docType == docType
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() || (isVerified() && isValidId(driverId) && isValidId(docType) && isOwner(driverId));
+    }
+
+    // ---------- Platform Pricing Settings (Admin Write, Public Read) ----------
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'pricing';
+      allow list: if false;
+      allow create, update: if isAdmin() && isValidId(settingId) && settingId == 'pricing'
+        && isValidPricingConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

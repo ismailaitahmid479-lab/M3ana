@@ -1,0 +1,6 @@
+{
+  "name": "M3ana – معانا",
+  "description": "Plateforme marocaine de covoiturage interurbain et quotidien en français, arabe (RTL) et darija.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

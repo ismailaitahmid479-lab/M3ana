@@ -1,0 +1,298 @@
+{
+  "entities": {
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Trusted administrator lookup marker.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "grantedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public non-PII user profile for passengers and drivers.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "photoURL": { "type": "string", "maxLength": 400 },
+        "role": { "type": "string", "enum": ["passenger", "driver", "admin"] },
+        "city": { "type": "string", "maxLength": 60 },
+        "language": { "type": "string", "enum": ["fr", "ar", "darija"] },
+        "driverVerified": { "type": "boolean" },
+        "driverVerificationStatus": { "type": "string", "enum": ["none", "pending", "needs_documents", "approved", "rejected"] },
+        "ratingAvg": { "type": "number" },
+        "ratingCount": { "type": "number" },
+        "vehicleModel": { "type": "string", "maxLength": 80 },
+        "vehicleColor": { "type": "string", "maxLength": 40 },
+        "vehicleYear": { "type": "number" },
+        "bio": { "type": "string", "maxLength": 300 },
+        "suspended": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "city", "language", "driverVerified", "driverVerificationStatus", "ratingAvg", "ratingCount", "suspended", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Private PII isolated strictly to the account owner and administrators.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "phoneVerified": { "type": "boolean" },
+        "phoneVerifiedAt": { "type": "string", "format": "date-time" },
+        "cinNumber": { "type": "string", "maxLength": 30 },
+        "licenseNumber": { "type": "string", "maxLength": 40 },
+        "vehiclePlate": { "type": "string", "maxLength": 30 },
+        "address": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "Ride": {
+      "title": "Ride",
+      "description": "Published carpooling ride across Morocco (intercity or daily commute).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "driverId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "driverName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "driverPhoto": { "type": "string", "maxLength": 400 },
+        "driverVerified": { "type": "boolean" },
+        "driverRating": { "type": "number" },
+        "type": { "type": "string", "enum": ["intercity", "daily"] },
+        "originCity": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "originDistrict": { "type": "string", "maxLength": 80 },
+        "originLat": { "type": "number" },
+        "originLng": { "type": "number" },
+        "destinationCity": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "destinationDistrict": { "type": "string", "maxLength": 80 },
+        "destinationLat": { "type": "number" },
+        "destinationLng": { "type": "number" },
+        "distanceKm": { "type": "number" },
+        "estimatedMinutes": { "type": "number" },
+        "departureDate": { "type": "string", "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "departureTime": { "type": "string", "maxLength": 10, "pattern": "^\\d{2}:\\d{2}$" },
+        "isRecurring": { "type": "boolean" },
+        "recurringDays": { "type": "array" },
+        "seatsTotal": { "type": "number" },
+        "seatsAvailable": { "type": "number" },
+        "pricePerSeat": { "type": "number" },
+        "commissionRate": { "type": "number" },
+        "vehicleModel": { "type": "string", "maxLength": 80 },
+        "vehicleColor": { "type": "string", "maxLength": 40 },
+        "rules": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["active", "full", "completed", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["driverId", "driverName", "driverVerified", "driverRating", "type", "originCity", "originDistrict", "originLat", "originLng", "destinationCity", "destinationDistrict", "destinationLat", "destinationLng", "distanceKm", "estimatedMinutes", "departureDate", "departureTime", "isRecurring", "recurringDays", "seatsTotal", "seatsAvailable", "pricePerSeat", "commissionRate", "vehicleModel", "vehicleColor", "rules", "notes", "status", "createdAt", "updatedAt"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Passenger seat reservation with 10% demo-mode commission split.",
+      "type": "object",
+      "properties": {
+        "rideId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "driverId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "driverName": { "type": "string", "maxLength": 80 },
+        "passengerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "passengerName": { "type": "string", "maxLength": 80 },
+        "routeLabel": { "type": "string", "maxLength": 160 },
+        "departureDate": { "type": "string", "maxLength": 20, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "departureTime": { "type": "string", "maxLength": 10, "pattern": "^\\d{2}:\\d{2}$" },
+        "seats": { "type": "number" },
+        "pricePerSeat": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "commissionAmount": { "type": "number" },
+        "driverNetAmount": { "type": "number" },
+        "paymentMode": { "type": "string", "enum": ["demo"] },
+        "paymentStatus": { "type": "string", "enum": ["demo_paid", "demo_refunded"] },
+        "status": { "type": "string", "enum": ["confirmed", "cancelled", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["rideId", "driverId", "driverName", "passengerId", "passengerName", "routeLabel", "departureDate", "departureTime", "seats", "pricePerSeat", "totalAmount", "commissionAmount", "driverNetAmount", "paymentMode", "paymentStatus", "status", "createdAt", "updatedAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Driver rating and review linked to a booking.",
+      "type": "object",
+      "properties": {
+        "rideId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "driverId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "passengerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "passengerName": { "type": "string", "maxLength": 80 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["rideId", "bookingId", "driverId", "passengerId", "passengerName", "rating", "comment", "createdAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Private message between passenger and driver regarding a booking.",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rideId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "maxLength": 80 },
+        "recipientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingId", "rideId", "senderId", "senderName", "recipientId", "text", "createdAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Safety report or customer claim handled by M3ana administrators.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterName": { "type": "string", "maxLength": 80 },
+        "targetType": { "type": "string", "enum": ["ride", "user", "booking"] },
+        "targetId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "details": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["open", "reviewing", "resolved", "dismissed"] },
+        "adminNote": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "reporterName", "targetType", "targetId", "reason", "details", "status", "createdAt", "updatedAt"]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Traceable demo-mode 10% commission ledger record.",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rideId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "driverId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "passengerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "routeLabel": { "type": "string", "maxLength": 160 },
+        "grossAmount": { "type": "number" },
+        "commissionAmount": { "type": "number" },
+        "driverNetAmount": { "type": "number" },
+        "paymentMode": { "type": "string", "enum": ["demo"] },
+        "status": { "type": "string", "enum": ["recorded", "reversed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingId", "rideId", "driverId", "passengerId", "routeLabel", "grossAmount", "commissionAmount", "driverNetAmount", "paymentMode", "status", "createdAt"]
+    },
+    "VerificationRequest": {
+      "title": "VerificationRequest",
+      "description": "Driver identity and vehicle document verification request (masked references only).",
+      "type": "object",
+      "properties": {
+        "driverId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "driverName": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 60 },
+        "phoneMasked": { "type": "string", "maxLength": 30 },
+        "phoneVerified": { "type": "boolean" },
+        "vehicleModel": { "type": "string", "maxLength": 80 },
+        "vehicleColor": { "type": "string", "maxLength": 40 },
+        "vehicleYear": { "type": "number" },
+        "vehiclePlateMasked": { "type": "string", "maxLength": 30 },
+        "cinLast4": { "type": "string", "maxLength": 6 },
+        "licenseLast4": { "type": "string", "maxLength": 6 },
+        "uploadedDocs": { "type": "array" },
+        "requestedDocs": { "type": "array" },
+        "legalAccepted": { "type": "boolean" },
+        "note": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["pending", "needs_documents", "approved", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["driverId", "driverName", "city", "vehicleModel", "vehicleYear", "vehiclePlateMasked", "cinLast4", "licenseLast4", "status", "createdAt", "updatedAt"]
+    },
+    "DriverDocument": {
+      "title": "DriverDocument",
+      "description": "Private compressed identity or vehicle document image accessible strictly to the owner and admins.",
+      "type": "object",
+      "properties": {
+        "docType": { "type": "string", "enum": ["profile_photo", "license", "carte_grise", "insurance", "extra_doc"] },
+        "driverId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "mimeType": { "type": "string", "enum": ["image/jpeg", "image/png", "image/webp"] },
+        "dataUrl": { "type": "string", "minLength": 30, "maxLength": 320000, "pattern": "^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$" },
+        "sizeBytes": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["docType", "driverId", "fileName", "mimeType", "dataUrl", "sizeBytes", "updatedAt"]
+    },
+    "PricingConfig": {
+      "title": "PricingConfig",
+      "description": "Admin-managed automatic per-km pricing configuration for M3ana.",
+      "type": "object",
+      "properties": {
+        "intercityRatePerKm": { "type": "number" },
+        "dailyRatePerKm": { "type": "number" },
+        "minFareDh": { "type": "number" },
+        "maxPricePerSeatDh": { "type": "number" },
+        "maxSeatsPerRide": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["intercityRatePerKm", "dailyRatePerKm", "minFareDh", "maxPricePerSeatDh", "maxSeatsPerRide", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Trusted admin access markers."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public non-PII user profiles."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII (email, phone, CIN, license, plate) strictly for owner and admins."
+    },
+    "/rides/{rideId}": {
+      "schema": { "$ref": "#/entities/Ride" },
+      "description": "Published intercity and daily carpooling rides across Morocco."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Passenger reservations with demo-mode 10% commission split."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Driver ratings and comments submitted by verified passengers."
+    },
+    "/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Private messages scoped to booking participants."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Safety reports and claims reviewed by administrators."
+    },
+    "/ledger/{entryId}": {
+      "schema": { "$ref": "#/entities/LedgerEntry" },
+      "description": "Immutable demo commission ledger records."
+    },
+    "/verificationRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/VerificationRequest" },
+      "description": "Driver document verification queue managed by administrators."
+    },
+    "/driverDocuments/{driverId}/files/{docType}": {
+      "schema": { "$ref": "#/entities/DriverDocument" },
+      "description": "Private uploaded driver verification images (photo, license, carte grise, insurance, extra docs)."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PricingConfig" },
+      "description": "Platform-wide automatic pricing rules readable publicly and writable only by admins."
+    }
+  }
+}
